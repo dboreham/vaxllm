@@ -1,0 +1,15 @@
+tools/
+vms/*.dsk
+vms/*.bin
+vms/*.iso
+vs4000/*.dsk
+vs4000/*.bin
+vs4000/*.img
+licenses/
+images/
+kits/
+vms/console.log
+__pycache__/
+models/
+xfer/
+vms/toy.dat
