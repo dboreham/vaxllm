@@ -815,6 +815,119 @@ void generate(Transformer *transformer, Tokenizer *tokenizer, Sampler *sampler, 
     free(prompt_tokens);
 }
 
+/* ------------------------------------------------------------------------ */
+/* interactive story mode: the user and the model take turns writing one story */
+
+#define STORY_SENTENCES 2   /* model stops after this many sentences per turn */
+#define STORY_MAX_TURN 64   /* ...or this many tokens */
+#define WRAP_COLUMN 72  /* words can arrive as several tokens: leave slack before column 80 */
+
+static int out_col = 0;
+
+/* print a token piece, wrapping at word boundaries */
+static void wrap_print(char *piece)
+{
+    char *nl;
+    size_t len;
+    if (piece == NULL || piece[0] == '\0') return;
+    if (piece[1] == '\0' && !(isprint((unsigned char)piece[0]) || isspace((unsigned char)piece[0]))) return;
+    if ((nl = strrchr(piece, '\n')) != NULL) {
+        printf("%s", piece);
+        out_col = (int)strlen(nl + 1);
+        return;
+    }
+    len = strlen(piece);
+    if (piece[0] == ' ' && out_col == 0) { piece++; len--; }
+    if (piece[0] == ' ' && out_col + (int)len > WRAP_COLUMN) {
+        printf("\n");
+        piece++;
+        len--;
+        out_col = 0;
+    }
+    printf("%s", piece);
+    out_col += (int)len;
+}
+
+static int is_quit(char *line)
+{
+    char buf[8];
+    int i;
+    for (i = 0; line[i] != '\0' && i < 7; i++) buf[i] = (char)toupper((unsigned char)line[i]);
+    buf[i] = '\0';
+    return line[i] == '\0' && (strcmp(buf, "QUIT") == 0 || strcmp(buf, "EXIT") == 0);
+}
+
+void story(Transformer *transformer, Tokenizer *tokenizer, Sampler *sampler, int ctx)
+{
+    char line[1024];
+    int *toks;
+    int ntok, pos = 0, token = 1, pending = 0, next, i, count, sentences;
+    size_t len;
+    double cpu0;
+    char *piece;
+
+    toks = (int *)xcalloc((long)sizeof(line) + 3, sizeof(int));
+    printf("Interactive story: type a line and the VAX continues the story.\n");
+    printf("Empty line = let the VAX carry on.  QUIT or Ctrl-Z = stop.\n");
+    printf("Story memory: %d tokens.\n", ctx);
+    for (;;) {
+        printf("\n> ");
+        fflush(stdout);
+        if (fgets(line, sizeof(line), stdin) == NULL) break;
+        len = strlen(line);
+        while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) line[--len] = '\0';
+        if (is_quit(line)) break;
+        if (pos == 0 && !pending && len == 0) {
+            strcpy(line, "Once upon a time");
+            printf("%s\n", line);
+        }
+        /* a new story starts with BOS; later lines are appended */
+        encode(tokenizer, line, pos == 0 && !pending, 0, toks, &ntok);
+        if (pos + ntok + 2 >= ctx) {
+            printf("[The story is as long as this VAX can remember. Starting a new one.]\n");
+            pos = 0; pending = 0;
+            continue;
+        }
+        cpu0 = cpu_seconds();
+        /* feed the user's tokens; the last one stays pending for generation */
+        for (i = 0; i < ntok; i++) {
+            if (pending) forward(transformer, token, pos++);
+            token = toks[i];
+            pending = 1;
+        }
+        if (!pending) continue;
+        out_col = 0;
+        count = 0;
+        sentences = 0;
+        while (pos < ctx - 1) {
+            float *logits = forward(transformer, token, pos++);
+            next = sample(sampler, logits);
+            if (next == 1 || next == 2) { /* model ended the story */
+                printf("\n[The End]\n");
+                pos = 0; pending = 0;
+                break;
+            }
+            piece = decode(tokenizer, token, next);
+            wrap_print(piece);
+            fflush(stdout);
+            token = next;
+            count++;
+            len = strlen(piece);
+            if (len > 0 && (piece[len - 1] == '.' || piece[len - 1] == '!' || piece[len - 1] == '?'))
+                sentences++;
+            if (sentences >= STORY_SENTENCES || count >= STORY_MAX_TURN) break;
+        }
+        printf("\n");
+        fprintf(stderr, "[%d tokens, %.1f CPU s; story %d/%d tokens]\n", count, cpu_seconds() - cpu0, pos, ctx);
+        if (pos >= ctx - 1) {
+            printf("[The story is as long as this VAX can remember. Starting a new one.]\n");
+            pos = 0; pending = 0;
+        }
+    }
+    printf("\n");
+    free(toks);
+}
+
 void error_usage(void)
 {
     fprintf(stderr, "Usage:   vaxrun <checkpoint> [options]\n");
@@ -827,6 +940,7 @@ void error_usage(void)
     fprintf(stderr, "  -i <string> input prompt\n");
     fprintf(stderr, "  -z <string> tokenizer path, default tokenizer.bin\n");
     fprintf(stderr, "  -d <int>    1 = print each greedy token id, logit and margin\n");
+    fprintf(stderr, "  -m <mode>   generate (default) or story (interactive; -n = story memory)\n");
     exit(EXIT_FAILURE);
 }
 
@@ -834,7 +948,7 @@ int main(int argc, char *argv[])
 {
     char *checkpoint_path = NULL, *tokenizer_path = "tokenizer.bin", *prompt = NULL;
     float temperature = 1.0f, topp = 0.9f;
-    int steps = 256, i;
+    int steps = 256, i, story_mode = 0;
     unsigned long rng_seed = 0;
     Transformer transformer;
     Tokenizer tokenizer;
@@ -851,6 +965,7 @@ int main(int argc, char *argv[])
         case 'n': steps = atoi(argv[i + 1]); break;
         case 'i': prompt = argv[i + 1]; break;
         case 'z': tokenizer_path = argv[i + 1]; break;
+        case 'm': story_mode = tolower((unsigned char)argv[i + 1][0]) == 's'; break;
         case 'd': debug = atoi(argv[i + 1]); break;
         default: error_usage();
         }
@@ -866,7 +981,7 @@ int main(int argc, char *argv[])
     malloc_run_state(&transformer.state, &transformer.config, steps, transformer.gs);
     build_tokenizer(&tokenizer, tokenizer_path, transformer.config.vocab_size);
     build_sampler(&sampler, transformer.config.vocab_size, temperature, topp, rng_seed);
-    fprintf(stderr, "model: dim=%d hidden=%d layers=%d heads=%d kv_heads=%d vocab=%d seq=%d; %s",
+    fprintf(stderr, "model: dim=%d hidden=%d layers=%d heads=%d kv_heads=%d vocab=%d seq=%d\n       %s",
             transformer.config.dim, transformer.config.hidden_dim, transformer.config.n_layers,
             transformer.config.n_heads, transformer.config.n_kv_heads, transformer.config.vocab_size,
             transformer.config.seq_len, transformer.quantized ? "int8" : "float32");
@@ -874,7 +989,8 @@ int main(int argc, char *argv[])
     fprintf(stderr, "; file %ld bytes; memory %ld bytes; load %.2f CPU s\n",
             transformer.file_size, bytes_allocated, cpu_seconds() - t0);
 
-    generate(&transformer, &tokenizer, &sampler, prompt, steps);
+    if (story_mode) story(&transformer, &tokenizer, &sampler, steps);
+    else generate(&transformer, &tokenizer, &sampler, prompt, steps);
 
     free_sampler(&sampler);
     free_tokenizer(&tokenizer);

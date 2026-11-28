@@ -81,3 +81,8 @@ Remote Console Command from 127.0.0.1> attach -r rq3 xfer.iso
 %SIM-INFO: RQ3: Unit is read only
 %SIM-INFO: RQ3: 'xfer.iso' Contains an ISO 9660 filesystem
 %SIM-INFO: RQ3: Volume Identifier: VAXKITS   Containing 27 2048 Byte Sectors
+Remote Console Command from 127.0.0.1> detach rq3
+Remote Console Command from 127.0.0.1> attach -r rq3 xfer.iso
+%SIM-INFO: RQ3: Unit is read only
+%SIM-INFO: RQ3: 'xfer.iso' Contains an ISO 9660 filesystem
+%SIM-INFO: RQ3: Volume Identifier: VAXKITS   Containing 45 2048 Byte Sectors
