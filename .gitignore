@@ -13,3 +13,4 @@ __pycache__/
 models/
 xfer/
 vms/toy.dat
+vms/sim_remote_console_*
