@@ -8,13 +8,12 @@ To find out, it runs Andrej Karpathy's [llama2.c](https://github.com/karpathy/ll
 TinyStories models, real Llama-2 architecture transformers trained to write children's
 stories, on OpenVMS VAX. They run both under emulation and on a real VAXstation 4000/60.
 
-```
-$ @DEMO LARGE "Once upon a time" 64 0
-model: dim=512 hidden=1376 layers=8 heads=8 kv_heads=8 vocab=32000 seq=1024; ...
-Once upon a time, there was a little girl named Lily. She loved to play outside in the
-sunshine. One day, she saw a big, red apple on a tree. She wanted to eat it, but it was
-too high up.
-```
+![A session on the emulated MicroVAX: logging in, a one-shot story from stories260K, a few
+turns of interactive story writing, then the 42M model](docs/demo.gif)
+
+*Recorded on the MicroVAX 3900 emulator, which runs about 4–5× faster than the real
+VAXstation. Pauses are shortened, and the stories42M run is sped up about 20× (the real
+emulator speed is in its tok/s line).*
 
 ## Results
 
@@ -104,6 +103,7 @@ The same source builds and runs on Linux, which is useful for comparing output.
 | `scripts/mkkitiso.py` | Packs files into an ISO 9660 image that VMS can mount, used to move files into the emulator. |
 | `scripts/vaxcon.py` | Drives the SIMH console over telnet. |
 | `scripts/vmsrun.py` | Logs in to a VMS system over telnet, runs DCL commands and logs out. |
+| `scripts/vmscast.py`, `scripts/castcut.py` | Record the demo session as an asciinema cast and shorten its pauses. The GIF is rendered with [agg](https://github.com/asciinema/agg). |
 | `vms/` | The MicroVAX 3900 emulator configuration (`vax.ini`, `run.sh`). |
 | `vs4000/` | A VAXstation 4000/60 emulator configuration, for booting an image of a real disk. |
 

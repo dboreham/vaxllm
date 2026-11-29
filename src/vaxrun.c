@@ -583,16 +583,6 @@ char *decode(Tokenizer *t, int prev_token, int token)
     return piece;
 }
 
-void safe_printf(char *piece)
-{
-    if (piece == NULL || piece[0] == '\0') return;
-    if (piece[1] == '\0') {
-        unsigned char byte_val = piece[0];
-        if (!(isprint(byte_val) || isspace(byte_val))) return;
-    }
-    printf("%s", piece);
-}
-
 int str_lookup(char *str, TokenIndex *sorted_vocab, int vocab_size)
 {
     TokenIndex tok, *res;
@@ -774,52 +764,8 @@ int sample(Sampler *sampler, float *logits)
 }
 
 /* ------------------------------------------------------------------------ */
-/* generation loop */
+/* output: print token pieces, wrapping at word boundaries for an 80-column terminal */
 
-static double cpu_seconds(void) { return (double)clock() / CLOCKS_PER_SEC; }
-
-void generate(Transformer *transformer, Tokenizer *tokenizer, Sampler *sampler, char *prompt, int steps)
-{
-    int num_prompt_tokens = 0, next, token, pos = 0;
-    int *prompt_tokens;
-    double cpu0 = 0, cpu1;
-    time_t wall0 = 0, wall1;
-    char *piece;
-
-    if (prompt == NULL) prompt = "";
-    prompt_tokens = (int *)xcalloc((long)strlen(prompt) + 3, sizeof(int));
-    encode(tokenizer, prompt, 1, 0, prompt_tokens, &num_prompt_tokens);
-    if (num_prompt_tokens < 1) { fprintf(stderr, "expected at least 1 prompt token\n"); exit(EXIT_FAILURE); }
-
-    token = prompt_tokens[0];
-    while (pos < steps) {
-        float *logits = forward(transformer, token, pos);
-        if (pos < num_prompt_tokens - 1) next = prompt_tokens[pos + 1];
-        else next = sample(sampler, logits);
-        pos++;
-        if (next == 1) break; /* BOS delimits sequences */
-        piece = decode(tokenizer, token, next);
-        safe_printf(piece);
-        fflush(stdout);
-        token = next;
-        if (pos == 1) { cpu0 = cpu_seconds(); wall0 = time(NULL); } /* skip first-iteration warmup */
-    }
-    printf("\n");
-    if (pos > 1) {
-        cpu1 = cpu_seconds();
-        wall1 = time(NULL);
-        fprintf(stderr, "%d tokens; CPU %.2f s => %.3f tok/s; wall %ld s\n",
-                pos - 1, cpu1 - cpu0, (pos - 1) / (cpu1 - cpu0 > 0 ? cpu1 - cpu0 : 0.01),
-                (long)(wall1 - wall0));
-    }
-    free(prompt_tokens);
-}
-
-/* ------------------------------------------------------------------------ */
-/* interactive story mode: the user and the model take turns writing one story */
-
-#define STORY_SENTENCES 2   /* model stops after this many sentences per turn */
-#define STORY_MAX_TURN 64   /* ...or this many tokens */
 #define WRAP_COLUMN 72  /* words can arrive as several tokens: leave slack before column 80 */
 
 static int out_col = 0;
@@ -848,6 +794,54 @@ static void wrap_print(char *piece)
     out_col += (int)len;
 }
 
+/* ------------------------------------------------------------------------ */
+/* generation loop */
+
+static double cpu_seconds(void) { return (double)clock() / CLOCKS_PER_SEC; }
+
+void generate(Transformer *transformer, Tokenizer *tokenizer, Sampler *sampler, char *prompt, int steps)
+{
+    int num_prompt_tokens = 0, next, token, pos = 0;
+    int *prompt_tokens;
+    double cpu0 = 0, cpu1;
+    time_t wall0 = 0, wall1;
+    char *piece;
+
+    if (prompt == NULL) prompt = "";
+    prompt_tokens = (int *)xcalloc((long)strlen(prompt) + 3, sizeof(int));
+    encode(tokenizer, prompt, 1, 0, prompt_tokens, &num_prompt_tokens);
+    if (num_prompt_tokens < 1) { fprintf(stderr, "expected at least 1 prompt token\n"); exit(EXIT_FAILURE); }
+
+    token = prompt_tokens[0];
+    while (pos < steps) {
+        float *logits = forward(transformer, token, pos);
+        if (pos < num_prompt_tokens - 1) next = prompt_tokens[pos + 1];
+        else next = sample(sampler, logits);
+        pos++;
+        if (next == 1) break; /* BOS delimits sequences */
+        piece = decode(tokenizer, token, next);
+        wrap_print(piece);
+        fflush(stdout);
+        token = next;
+        if (pos == 1) { cpu0 = cpu_seconds(); wall0 = time(NULL); } /* skip first-iteration warmup */
+    }
+    printf("\n");
+    out_col = 0;
+    if (pos > 1) {
+        cpu1 = cpu_seconds();
+        wall1 = time(NULL);
+        fprintf(stderr, "%d tokens; CPU %.2f s => %.3f tok/s; wall %ld s\n",
+                pos - 1, cpu1 - cpu0, (pos - 1) / (cpu1 - cpu0 > 0 ? cpu1 - cpu0 : 0.01),
+                (long)(wall1 - wall0));
+    }
+    free(prompt_tokens);
+}
+
+/* ------------------------------------------------------------------------ */
+/* interactive story mode: the user and the model take turns writing one story */
+
+#define STORY_SENTENCES 2   /* model stops after this many sentences per turn */
+#define STORY_MAX_TURN 64   /* ...or this many tokens */
 static int is_quit(char *line)
 {
     char buf[8];
