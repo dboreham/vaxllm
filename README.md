@@ -28,7 +28,10 @@ MicroVAX 3900 emulator running on a modern PC.
 | stories15M | 15 M | 16 MB | 18 MB | 0.085 tok/s (11.8 s/token) | 0.36 tok/s |
 | stories42M | 42 M | 44 MB | 47 MB | 0.031 tok/s (32 s/token) | 0.128 tok/s |
 
-- **stories260K** is small enough to have fit in the memory of a VAX-11/780.
+- **stories260K** is small enough to have fit in the memory of a
+  [VAX-11/780](https://gunkies.org/wiki/VAX-11/780), DEC's original 1977 VAX. Typical
+  11/780s had 8 or 16 MB of memory, but the machine could in theory take 64 MB. A very
+  wealthy owner could therefore have approached the 47 MB that stories42M needs.
 - **stories42M** is the largest model that fits in the VAXstation's 80 MB. It ran with
   CPU time close to wall time and no paging trouble (peak working set ≈ 46 MB).
 - **The emulator** is about 4–5× faster than the real 4000/60.
@@ -40,6 +43,35 @@ MicroVAX 3900 emulator running on a modern PC.
 - **Quantization speed:** int8 runs at about the same speed as float (about 12% faster
   on the real VAX, slightly slower in the emulator). Its value is the 4× memory saving,
   which is what lets stories42M fit at all.
+
+### Extrapolating to a VAX-11/780
+
+By definition the 11/780 is rated at 1 VUP (VAX Unit of Performance). The VAXstation
+4000/60 is rated at 12 VUPs, with SPECint89 11.1 and SPECfp89 12.6 (figures from
+gunkies.org). Dividing the measured 4000/60 speeds by 12 gives a rough estimate for an
+11/780 with the FP780 floating-point accelerator:
+
+| Model | Memory needed | Fits a typical 8–16 MB 11/780? | Est. time per token | Est. story turn (~40 tokens) |
+|---|---|---|---|---|
+| stories260K | < 1 MB | Yes | ~4 s | ~2.5 min |
+| stories15M | 18 MB | No: needs a larger memory configuration | ~2.5 min | ~1.5 hours |
+| stories42M | 47 MB | Only near the 64 MB maximum | ~6.5 min | ~4–5 hours |
+
+These are estimates, not measurements:
+
+- **The scale factor:** VUP ratings come from general benchmarks, not from this code, so
+  treat the factor of 12 as good to within perhaps ±30%. The workload is mostly integer
+  multiply-adds on int8 weights, so SPECint is the better guide.
+- **Without the FP780,** the floating-point instructions ran in microcode, so the float
+  parts of the computation would be several times slower. These are the attention,
+  normalization, softmax and per-group scaling steps.
+- **Memory bandwidth is not the limit:** even stories42M reads its 44 MB of weights once
+  per token. That is a few seconds over the 11/780's memory bus, which is small next to the
+  minutes of arithmetic.
+
+Even at these speeds, stories260K would have been an interactive (if slow) story
+partner on a 1977 machine. The largest model is a run-overnight proposition, but it is a
+working one.
 
 ## How it works
 
