@@ -1,5 +1,24 @@
 # vaxllm
 
+LLMs seemed to come to humanity in a forehead-slapping moment around 2018, followed
+by a fairly short ramp up in model size and inference hardware performance until they
+took all our jobs away in 2026. Having lived through the preceding decades of computing
+and "not very useful AI" since the 1970s, this very quick emergence of the technology
+made me wonder why nobody had conceived of the LLM structure much earlier. There didn't
+seem to be any particular profound reason why it took until 2018. Could there, perhaps
+in an alternative branch of the multiverse have been some very clever person who 
+could have come up with the general idea in, say, 1990? Of course using hardware of the
+day, even "big iron", they could only have trained and run a very small model.
+But that would have been ok, right? That person would have been able to say "hey this 
+is pretty crappy, but it shows the way to do AI, and I bet that by...oh...2026
+computers will be so much bigger and faster that something like this could do all your jobs".
+Perhaps in that universe that person gets put in prison...
+
+Anyway, inspired by the thought of getting in the time machine back to those olden days,
+I and my "Dr Who companion" Claude embarked on this project to see if we could run inference
+with any sort of model on a VAX. By chance we happened to have a VAX handy, and Claude
+turns out to be a wiz at VMS sysadmin, so allow me to present:
+
 Running small modern language models on a 1990s VAX.
 
 This project asks a counterfactual question: if the transformer and the training recipe
